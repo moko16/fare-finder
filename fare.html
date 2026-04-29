@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>どこまで行ける？運賃検索</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; background: #f5f5f5; color: #333; }
+.container { max-width: 680px; margin: 0 auto; padding: 2rem 1rem; }
+h1 { font-size: 22px; font-weight: 600; margin-bottom: 0.4rem; }
+.subtitle { font-size: 14px; color: #666; margin-bottom: 1.5rem; }
+.card { background: #fff; border-radius: 12px; border: 1px solid #e5e5e5; padding: 1.25rem; margin-bottom: 1rem; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+label { font-size: 13px; color: #555; }
+input, select { padding: 9px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; width: 100%; outline: none; }
+input:focus, select:focus { border-color: #378ADD; }
+.pass-section { background: #f0f7ff; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: none; }
+.pass-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.pass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pass-item { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.search-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; background: #378ADD; color: white; border: none; border-radius: 8px; cursor: pointer; margin-bottom: 1.5rem; }
+.search-btn:hover { background: #2a6fb5; }
+.search-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.results-tabs { display: flex; gap: 8px; margin-bottom: 1rem; }
+.tab { padding: 7px 18px; font-size: 14px; border: 1px solid #ddd; border-radius: 20px; cursor: pointer; background: #fff; color: #666; }
+.tab.active { background: #378ADD; color: white; border-color: #378ADD; }
+.station-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; }
+.station-info h3 { font-size: 15px; font-weight: 600; }
+.station-info p { font-size: 13px; color: #666; margin-top: 2px; }
+.fare-amount { font-size: 20px; font-weight: 700; color: #333; }
+.fare-label { font-size: 11px; color: #888; text-align: right; }
+.badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 20px; margin-top: 4px; }
+.badge-pass { background: #e1f5ee; color: #0F6E56; }
+.badge-normal { background: #e6f1fb; color: #185FA5; }
+.summary-bar { background: #f5f5f5; border-radius: 8px; padding: 0.75rem 1rem; display: flex; gap: 24px; margin-bottom: 1rem; flex-wrap: wrap; }
+.summary-item small { font-size: 12px; color: #888; display: block; }
+.summary-item span { font-size: 15px; font-weight: 600; }
+.error-box { background: #fff0f0; border: 1px solid #fcc; border-radius: 8px; padding: 1rem; color: #c00; font-size: 14px; margin-bottom: 1rem; }
+#resultsArea { display: none; }
+#mapContainer { width: 100%; height: 380px; background: #f0f4f8; border-radius: 10px; overflow: hidden; }
+.loading { text-align: center; padding: 2rem; color: #888; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>どこまで行ける？ 運賃検索</h1>
+  <p class="subtitle">出発駅と予算を入力すると、移動できる駅を調べます</p>
+
+  <div class="card">
+    <div class="form-row">
+      <div class="form-group">
+        <label>出発駅</label>
+        <input type="text" id="depStation" placeholder="例: 東京、新宿..." />
+      </div>
+      <div class="form-group">
+        <label>予算（円）</label>
+        <input type="number" id="budget" placeholder="例: 1000" min="0" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>移動手段</label>
+        <select id="transport">
+          <option value="all">電車・バスすべて</option>
+          <option value="train">電車のみ</option>
+          <option value="bus">バスのみ</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>日付種別</label>
+        <select id="dayType" onchange="togglePasses()">
+          <option value="weekday">平日</option>
+          <option value="holiday">休日（割引パス対象）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="pass-section" id="passSection">
+      <p class="pass-title">利用するフリーパスを選択</p>
+      <div class="pass-grid">
+        <label class="pass-item"><input type="checkbox" id="pass1"> 休日お出かけパス（2,720円）</label>
+        <label class="pass-item"><input type="checkbox" id="pass2"> 東京フリーきっぷ（1,600円）</label>
+        <label class="pass-item"><input type="checkbox" id="pass3"> ホリデー・パス（2,670円）</label>
+        <label class="pass-item"><input type="checkbox" id="pass4"> 都区内パス（760円）</label>
+      </div>
+    </div>
+
+    <button class="search-btn" id="searchBtn" onclick="doSearch()">検索する</button>
+  </div>
+
+  <div id="errorArea"></div>
+
+  <div id="resultsArea">
+    <div class="summary-bar" id="summaryBar"></div>
+    <div class="results-tabs">
+      <div class="tab active" id="tabList" onclick="switchTab('list')">リスト</div>
+      <div class="tab" id="tabMap" onclick="switchTab('map')">地図</div>
+    </div>
+    <div id="resultsList"></div>
+    <div id="resultsMap" style="display:none">
+      <div id="mapContainer"><div class="loading">地図を読み込み中...</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PASSES = [
+  { id:'pass1', name:'休日お出かけパス', price:2720, area:'JR東日本関東近郊' },
+  { id:'pass2', name:'東京フリーきっぷ', price:1600, area:'東京都内' },
+  { id:'pass3', name:'ホリデー・パス', price:2670, area:'JR東日本関東近郊' },
+  { id:'pass4', name:'都区内パス', price:760, area:'JR東日本東京23区内' },
+];
+let lastResults = [];
+
+function togglePasses() {
+  document.getElementById('passSection').style.display =
+    document.getElementById('dayType').value === 'holiday' ? 'block' : 'none';
+}
+
+function switchTab(tab) {
+  document.getElementById('tabList').className = 'tab' + (tab==='list'?' active':'');
+  document.getElementById('tabMap').className  = 'tab' + (tab==='map' ?' active':'');
+  document.getElementById('resultsList').style.display = tab==='list'?'block':'none';
+  document.getElementById('resultsMap').style.display  = tab==='map' ?'block':'none';
+  if (tab === 'map') renderMap();
+}
+
+async function doSearch() {
+  const station = document.getElementById('depStation').value.trim();
+  const budget  = parseInt(document.getElementById('budget').value);
+  const transport = document.getElementById('transport').value;
+  const dayType   = document.getElementById('dayType').value;
+  document.getElementById('errorArea').innerHTML = '';
+
+  if (!station) { showError('出発駅を入力してください'); return; }
+  if (!budget || budget < 0) { showError('予算を入力してください'); return; }
+
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true; btn.textContent = '検索中...';
+
+  const selectedPasses = PASSES.filter(p => document.getElementById(p.id)?.checked);
+  const passInfo = selectedPasses.length > 0
+    ? '\n利用パス: ' + selectedPasses.map(p=>`${p.name}(${p.price}円,${p.area})`).join('、')
+    : '';
+
+  const prompt = `あなたは日本の鉄道・バス運賃の専門家です。
+出発駅「${station}」から予算${budget}円以内で移動できる代表的な駅・目的地をJSONのみで返してください。
+移動手段: ${transport==='all'?'電車・バス':transport==='train'?'電車のみ':'バスのみ'}
+曜日: ${dayType==='holiday'?'休日':'平日'}${passInfo}
+
+{"departure":"正式駅名","results":[{"name":"駅名","line":"路線名","fare":運賃整数,"distance":"距離km","time":所要分数,"note":"補足","pass_applicable":true/false,"lat":緯度,"lon":経度}],"total_found":件数}
+
+近距離から遠距離まで最低10件以上返してください。説明文は不要、JSONのみ。`;
+
+  try {
+    const res = await fetch('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+    if (!res.ok) throw new Error('サーバーエラー');
+    const data = await res.json();
+    lastResults = data.results || [];
+    renderResults(data, station, budget, selectedPasses);
+  } catch(e) {
+    showError('検索中にエラーが発生しました。もう一度お試しください。');
+  }
+  btn.disabled = false; btn.textContent = '検索する';
+}
+
+function renderResults(data, station, budget, passes) {
+  document.getElementById('resultsArea').style.display = 'block';
+  const passNote = passes.length > 0 ? ' ／ ' + passes.map(p=>p.name).join('・') + '適用' : '';
+  document.getElementById('summaryBar').innerHTML = `
+    <div class="summary-item"><small>出発駅</small><span>${data.departure||station}</span></div>
+    <div class="summary-item"><small>予算</small><span>${budget.toLocaleString()}円${passNote}</span></div>
+    <div class="summary-item"><small>到達可能駅数</small><span>${data.results.length}件</span></div>`;
+  const sorted = [...data.results].sort((a,b)=>a.fare-b.fare);
+  document.getElementById('resultsList').innerHTML = sorted.map(r=>`
+    <div class="station-card">
+      <div class="station-info">
+        <h3>${r.name}</h3>
+        <p>${r.line}　約${r.distance}　約${r.time}分</p>
+        ${r.note?`<span class="badge ${r.pass_applicable?'badge-pass':'badge-normal'}">${r.note}</span>`:''}
+      </div>
+      <div>
+        <div class="fare-amount">¥${r.fare.toLocaleString()}</div>
+        <div class="fare-label">${r.pass_applicable?'パス対象':'片道運賃'}</div>
+      </div>
+    </div>`).join('');
+}
+
+function renderMap() {
+  if (!lastResults.length) return;
+  const lats = lastResults.map(r=>r.lat).filter(Boolean);
+  const lons = lastResults.map(r=>r.lon).filter(Boolean);
+  if (!lats.length) return;
+  const minLat=Math.min(...lats),maxLat=Math.max(...lats);
+  const minLon=Math.min(...lons),maxLon=Math.max(...lons);
+  const pLat=(maxLat-minLat)*0.15||0.3, pLon=(maxLon-minLon)*0.15||0.3;
+  const toX=lon=>Math.round((lon-minLon+pLon)/(maxLon-minLon+2*pLon)*620)+30;
+  const toY=lat=>Math.round((maxLat+pLat-lat)/(maxLat-minLat+2*pLat)*340)+20;
+  const dots=lastResults.map(r=>r.lat&&r.lon?`
+    <circle cx="${toX(r.lon)}" cy="${toY(r.lat)}" r="6" fill="${r.pass_applicable?'#1D9E75':'#378ADD'}" opacity="0.85"/>
+    <text x="${toX(r.lon)+9}" y="${toY(r.lat)+4}" font-size="11" fill="#333">${r.name}</text>`:''
+  ).join('');
+  document.getElementById('mapContainer').innerHTML=`
+    <svg width="100%" height="380" viewBox="0 0 680 380">
+      <rect width="680" height="380" fill="#eef3f8" rx="10"/>
+      ${dots}
+      <text x="12" y="370" font-size="11" fill="#888">青: 通常運賃　緑: パス対象</text>
+    </svg>`;
+}
+
+function showError(msg) {
+  document.getElementById('errorArea').innerHTML=`<div class="error-box">${msg}</div>`;
+}
+</script>
+</body>
+</html>
